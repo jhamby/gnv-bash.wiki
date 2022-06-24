@@ -4,3 +4,13 @@ Welcome to the gnv-bash wiki!
 
 * `nojobs.c` has `pid_t make_child (char *command, int flags)`, which I've #ifdef'd out for VMS, because it calls fork() and then returns, something that's not compatible with vfork(), so I'm going to have to patch all of its callers (5 in `execute_cmd.c` and one in `subst.c`) to not call `make_child()`.
 * I've removed the previous VMS "fake fork" hack, which saved/restored the bash state for subshells, rather than calling fork(). Instead, for compatibility and memory isolation, I'm going to vfork()/execve() the subshell and then make sure the environment is set up in the subshell in the same way as it would've been through the current method of doing all the setup work in `execute_in_subshell()` and then jumping back to main() via `setjmp_nosigs (top_level);`.
+* `make_child(cmd, flags)` logic (no job control):
+    * `if (command) free (command);`
+    * `start_pipeline()`
+    * possibly call `sync_buffered_stream(default_buffered_input);`
+    * `if (interactive_shell)` then block SIGTERM, saving the old mask, and call `set_signal_handler (SIGTERM, SIG_DFL);`
+    * call `fork()`, then in parent, call `set_signal_handler (SIGTERM, SIG_IGN);` and `sigprocmask` to the old mask
+    * if the parent got an error forking, throw to top level.
+    * in the child, `unset_bash_input (0);`, `CLRINTERRUPT;`, `restore_sigmask()`, `subshell_environment |= SUBSHELL_IGNTRAP;`, `default_tty_job_signals ();`
+    * in the parent, `last_made_pid = pid;`, `if (async_p) last_asynchronous_pid = pid;`, `add_pid (pid, async_p);`
+    * `return (pid);`
