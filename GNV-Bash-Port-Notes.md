@@ -6,7 +6,7 @@ Welcome to the gnv-bash wiki!
 * I've removed the previous VMS "fake fork" hack, which saved/restored the bash state for subshells, rather than calling fork(). Instead, for compatibility and memory isolation, I'm going to vfork()/execve() the subshell and then make sure the environment is set up in the subshell in the same way as it would've been through the current method of doing all the setup work in `execute_in_subshell()` and then jumping back to main() via `setjmp_nosigs (top_level);`.
 * `make_child(cmd, flags)` logic (no job control):
     * `if (command) free (command);`
-    * `start_pipeline()`
+    * `start_pipeline()` - sets `already_making_children` to 1 (tested in execute_cmd.c).
     * possibly call `sync_buffered_stream(default_buffered_input);`
     * `if (interactive_shell)` then block SIGTERM, saving the old mask, and call `set_signal_handler (SIGTERM, SIG_DFL);`
     * call `fork()`, then in parent, call `set_signal_handler (SIGTERM, SIG_IGN);` and `sigprocmask` to the old mask
@@ -14,3 +14,5 @@ Welcome to the gnv-bash wiki!
     * in the child, `unset_bash_input (0);`, `CLRINTERRUPT;`, `restore_sigmask()`, `subshell_environment |= SUBSHELL_IGNTRAP;`, `default_tty_job_signals ();`
     * in the parent, `last_made_pid = pid;`, `if (async_p) last_asynchronous_pid = pid;`, `add_pid (pid, async_p);`
     * `return (pid);`
+* Tracing through `main()` to see how best to execve() the shell as a subshell:
+    * `void check_dev_tty()` doesn't appear to do anything useful? It was added in bash 2.00, but I don't see what the purpose of it is, since it doesn't have any side effects or return any values. I'm going to `#ifdef` it out for `__VMS`.
