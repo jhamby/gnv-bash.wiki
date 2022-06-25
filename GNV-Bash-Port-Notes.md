@@ -16,3 +16,5 @@ Welcome to the gnv-bash wiki!
     * `return (pid);`
 * Tracing through `main()` to see how best to execve() the shell as a subshell:
     * `void check_dev_tty()` doesn't appear to do anything useful? It was added in bash 2.00, but I don't see what the purpose of it is, since it doesn't have any side effects or return any values. I'm going to `#ifdef` it out for `__VMS`.
+* Subshell implementation strategy:
+    * create `vms_subshell.c/h`, based on `vms_fakefork.c/h`, except that it implements functions and a struct to serialize the process state (global variables, local and exported shell variables and functions) and then send it to the subshell by writing the flattened state to the mailbox defined as the logical name `GNV$BASH_MBX`. When the subshell enters main(), it sees that this logical is defined, then jumps to code to restore the parent's bash state and execute the subshell logic, before exiting with the result status (same as UNIX).
