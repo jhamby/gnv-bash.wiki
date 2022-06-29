@@ -13,8 +13,8 @@ Welcome to the gnv-bash wiki!
     * in the child, `unset_bash_input (0);`, `CLRINTERRUPT;`, `restore_sigmask()`, `subshell_environment |= SUBSHELL_IGNTRAP;`, `default_tty_job_signals ();`
     * in the parent, `last_made_pid = pid;`, `if (async_p) last_asynchronous_pid = pid;`, `add_pid (pid, async_p);`
     * `return (pid);`
-* Tracing through `main()` to see how best to execve() the shell as a subshell:
-    * `void check_dev_tty()` doesn't appear to do anything useful? It was added in bash 2.00, but I don't see what the purpose of it is, since it doesn't have any side effects or return any values. I'm going to `#ifdef` it out for `__VMS`.
+* Tracing through `main()` to see how best to `execve()` the shell as a subshell:
+    * `void check_dev_tty()` doesn't appear to do anything useful? It was added in bash 2.00, but I don't see what the purpose of it is, since it doesn't have any side effects or return any values. I've `#ifdef`'d it out for `__VMS`.
 * Subshell implementation strategy:
     * create `vfork_subshell.c/h`, based on `vms_fakefork.c/h`, except that it implements functions and a struct to serialize the process state (global variables, local and exported shell variables, aliases, and functions) and then send it to the subshell by writing the flattened state to a pipe whose file descriptor is passed as a command-line argument to the subshell. When the subshell parses `argv[]` and sees `--ssfd n`, it reads the global state from file descriptor `n` and then executes the subshell logic (parsing and executing a string or file), before exiting with the result status (same as UNIX).
     * We can take advantage of bash's behavior of calling `setjmp()` to set a top-level fallback, to analyze and verify that the subshell can't "throw" any higher than the state that we pass into it to start the child code path.
@@ -45,5 +45,15 @@ Welcome to the gnv-bash wiki!
 * `process_substitute( char *string, int open_for_read_in_child )`
     * For this, the child code path should be executed in the VMS parent process (after `vfork()`), to set up the redirections, and then the child shell inherits the environment of the parent and calls `parse_and_execute(string, "process substitution", (SEVAL_NONINT|SEVAL_NOHIST))` then `run_exit_trap()` and returns the result as the exit status. Then the parent code path can run to restore the pipeline and record the child PID and the temporary mailbox fds (in place of named FIFOs or `/dev/fd` support). It may work better to call `vfork()` directly and not `make_child()`.
 
-* `command_subsitute( char *string, int quoted, int flags )`
+* `command_substitute( char *string, int quoted, int flags )`
     * Same comments as for `process_substitute`: ultimately the child shell process needs to be able to call `parse_and_execute()` with the correct subshell context and variables, but my approach for a modified `make_child()` that only returns on the parent side doesn't work so well for these two uses. And `make_child()` can't return twice, like `fork()`, or not without a lot of unportable hackiness, so it's better to call `vfork()` directly as well as the "send" end of my modified `make_child()`. I'll put any new code in `vfork_subshell.c`.
+
+## Code paths for child bash process
+
+To summarize the previous section, the child process will need to set up the global environment to appear as if it were forked from the parent (OpenVMS will handle setting up the fds and signal dispositions), and then call one of these five entrypoints:
+
+* `execute_in_subshell( COMMAND *command, async, pipe_in, pipe_out, fds_to_close)`
+* `execute_null_command( REDIRECT *redirects, int pipe_in, int pipe_out, int async )` child path
+* `execute_simple_command( SIMPLE_COM *simple_command, ... )` child path
+* `execute_disk_command( WORD_LIST *words, REDIRECT *redirects, char *command_line, ... )` child path
+* `parse_and_execute( char *string, ... )` child path
