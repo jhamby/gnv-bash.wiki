@@ -21,3 +21,14 @@ Welcome to the gnv-bash wiki!
     * We can take advantage of bash's behavior of calling setjmp() to set a top-level fallback, to analyze and verify that the subshell can't "throw" any higher than the state that we pass into it.
     * I'm going to re-enable `make_child()` in `nojobs.c` but modify it for `#ifdef VFORK_SUBSHELL` (defined in `config_vms.h` but could be added as a configure option) to create a new pipe to communicate with the child bash, `vfork()`, call `execve()` in the child with `--ssfd n` as the arguments (subshell file descriptor to read from), then return in the parent to follow the parent code path as normal.
     * For the child code path, I'm going to add an `#ifdef VFORK_SUBSHELL` section as close to the top of `main()` as possible to look for the `--ssfd` option as `argv[1]` and the file descriptor to read the state from as `argv[2]`. From there, after calling `setlocale()` and any other initialization of the C runtime library not already handled, I'm going to jump to as few individual code paths as necessary to handle all of the cases where `make_child()` is called.
+
+## Calls to make_child
+
+* execute_command_internal( COMMAND *command, int async, int pipe_in, int pipe_out, struct fd_bitmap *fds_to_close )
+    * for the `cm_subshell` and want/force/require subshell cases, `make_child()` is called with either `FORK_ASYNC` or `0`. The child code path collapses to `execute_in_subshell(command, async, pipe_in, pipe_out, fds_to_close)`
+
+* execute_coproc( COMMAND *command, int pipe_in, int pipe_out, struct fd_bitmap *fds_to_close )
+    * same deal: turns into a call to `execute_in_subshell(command, 1, wpipe[0], rpipe[1], fds_to_close)`. In both of these cases, the child shouldn't have to close any fds if the `fcntl()` call to set `FD_CLOEXEC` before calling `execve` does its job.
+
+* execute_null_command( REDIRECT *redirects, int pipe_in, int pipe_out, int async )
+    * if async is set or fork is forced, the child will set `interactive` and `subshell_environment` appropriately, then call `do_redirections(redirects, RX_ACTIVE)` and exit with success or failure.
