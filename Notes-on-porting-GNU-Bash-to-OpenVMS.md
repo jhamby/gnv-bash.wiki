@@ -1,5 +1,9 @@
 Welcome to the gnv-bash wiki!
 
+# Non-fork-related notes
+
+* In OpenVMS, `strcoll()` is case-sensitive, like `strcmp()`, so the test case would define `STRCOLL_BROKEN` if we ran it. Looking at the code paths modified by this `#ifdef`, it would be better if we called `strcoll()` in those situations, then fell back to `strcmp()`, because then at least the collation will be locale-sensitive when it's supposed to be (even if case-sensitive, which we don't want). So the code path defined by `STRCOLL_BROKEN` is worse than using the imperfect `strcoll()`.
+
 # Working around the lack of fork()
 
 * I've removed the previous VMS "fake fork" hack, which saved/restored the bash state for subshells, rather than calling `fork()`. Instead, for compatibility and memory isolation, I'm going to `vfork()`/`execve()` the subshell and then make sure the environment is set up in the subshell in the same way as it would've been through the current method of doing all the setup work in `execute_in_subshell()` and then jumping back to main() via `setjmp_nosigs (top_level);`.
