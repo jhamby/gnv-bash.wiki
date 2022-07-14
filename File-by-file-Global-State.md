@@ -52,11 +52,12 @@
 
 ## locale.c
 
-### Global state
+### Important system state
 
 * calls to `setlocale()`
+* 
 
-### Standard startup
+### Normal initialization
 
 * `set_default_locale()` called from early `main()`
     * sets `default_locale` to the original value of `LC_ALL` from return value of call to `setlocale(LC_ALL, "")`
@@ -65,9 +66,9 @@
     * sets locale_utf8locale to return value of `locale_isutf8(default_locale)`
     * sets `locale_shiftstates` to return value of `mblen(NULL, 0)`.
 
-### Write to subshell
+### Save for subshell
 
-### Read from subshell
+### Load from parent
 
 
 
@@ -95,6 +96,10 @@
 
 ## shell.c
 
+### Important system state
+
+* main() starts here, many global variables declared here
+
 ## shift.c
 
 ## sig.c
@@ -114,15 +119,6 @@
 ## trap.c
 
 ## variables.c
-
-### Global state
-
-### Standard startup
-
-### Write to subshell
-
-### Read from subshell
-
 
 ## version.c
 
